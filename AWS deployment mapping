@@ -1,0 +1,35 @@
+## AWS deployment mapping
+
+This maps the reference services to an AWS pattern. It is a design guide, not a deployable or approved landing zone.
+
+```mermaid
+flowchart LR
+  U[Employees / applications] --> WAF[AWS WAF]
+  WAF --> ALB[Internal ALB]
+  ALB --> API[ECS Fargate<br/>FastAPI]
+  API --> MCP[ECS Fargate<br/>MCP tools]
+  API --> BEDROCK[Amazon Bedrock<br/>or approved model gateway]
+  MCP --> VDB[Amazon Aurora PostgreSQL<br/>pgvector]
+  MCP --> SVC[Private service catalog APIs]
+  API --> OTEL[ADOT Collector]
+  MCP --> OTEL
+  OTEL --> OBS[CloudWatch / X-Ray<br/>or enterprise OTLP backend]
+  API -. secrets .-> SM[Secrets Manager]
+  MCP -. secrets .-> SM
+  API -. image .-> ECR[ECR]
+  MCP -. image .-> ECR
+```
+
+## Placement and controls
+
+- Put the internal load balancer, API and MCP tasks, database, and collector in private subnets across at least two availability zones. Use a private ingress or a controlled network path from the enterprise edge.
+- Give API and MCP separate ECS task roles. Scope database, model, telemetry, and secret access to the minimum required resources. Use Secrets Manager or a compatible secret provider; do not put credentials in task definitions or image layers.
+- Restrict egress to the identity provider, approved model endpoint, OTLP backend, and named service catalog destinations. Use VPC endpoints where available and log controlled egress.
+- Enable TLS at ingress and service boundaries, encryption at rest, database backups, deletion/retention policy, and a tested restore process.
+- Choose Aurora PostgreSQL version, pgvector support, connection pooling, vector index and parameter settings using a workload-specific benchmark. The sample SQL is a starting point, not a sizing recommendation.
+- Use Bedrock or an approved gateway as an adapter target; confirm model-region availability, data processing terms, quotas, content filters, and model evaluation before rollout.
+- Export OpenTelemetry through an ADOT collector or approved collector deployment. Keep prompt and document data out of telemetry and establish sampling, access, retention and residency controls.
+
+## Release path
+
+Build a signed container, scan the image and dependencies, publish to ECR, and deploy through the organization's change pipeline. Configure OIDC issuer, API and MCP audiences, token scopes, model routes, database URL, and secrets in the deployment environment. Start with a private pilot; verify authorization boundaries, retrieval ACL behavior, failover, restore, load and cost before expanding access.
